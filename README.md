@@ -1,25 +1,33 @@
-# Ping Pong Build Trigger AzureDevOps Extension
+# Ping Pong Build Trigger Azure DevOps Extension
 
-Find the main source code in https://github.com/brunomartinspro/Ping-Pong-Build-Trigger
+This Azure Pipelines task downloads and runs [Ping Pong Build Trigger](https://github.com/brunomartinspro/Ping-Pong-Build-Trigger) to discover a workable order for interdependent builds.
 
-# Yaml Example
-```
+## Usage
+
+```yaml
 steps:
-- task: ping-pong-build-trigger@1
+- task: ping-pong-build-trigger@2
   inputs:
-    mode: 'AzureDevOps'
-    apiKey: 'asd'
-    source: 'http://kamina.azuredevops.local/DefaultCollection/Kamina'
-    projectName: 'Kamina'
-    sourceBranch: 'develop'
+    mode: AzureDevOps
+    apiKey: $(PingPongPat)
+    source: https://dev.azure.com/your-organization/your-project
+    projectName: your-project
+    sourceBranch: main
     lastKnownFile: ''
     maxErrorCycles: 6
-    infiniteCycles: 'false'
+    infiniteCycles: false
+    releaseVersion: latest
 ```
-# Working AzureDevOps Environment
-https://dev.azure.com/brunomartinspro/Public
 
-# How to use it
-[![How it works](https://i.imgur.com/03PlVDw.png)](http://www.youtube.com/watch?v=kHauYihebYU "Ping Pong Build Trigger - How to use it")
+Store the personal access token in a secret pipeline variable; never place it directly in YAML. Grant only the permissions required to queue and inspect the target builds.
 
-![alt text](Extension/extensionIcon.png)
+`releaseVersion` defaults to `latest`, so every run resolves the current upstream GitHub release. To make a pipeline reproducible, pin a tag such as `v1.0.0`.
+
+## Development
+
+```bash
+cd Extension
+npm test
+# On a machine with PowerShell 7 and Pester installed:
+pwsh -Command 'npm run test:powershell'
+```

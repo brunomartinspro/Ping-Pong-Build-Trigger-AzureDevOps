@@ -1,29 +1,25 @@
 {
-    "name": "ping-pong-build-trigger-task",
-    "version": "1.0.6",
-    "description": "Randomly trigger builds to find a sequenced build order",
-    "main": "ping-pong-build-trigger.ps1",
-    "scripts": {
-    },
-    "repository": {
-        "type": "git",
-        "url": "https://github.com/brunomartinspro/Ping-Pong-Build-Trigger.git"
-    },
-    "keywords": [
-        "build",
-        "trigger",
-        "ping",
-        "pong",
-        "task"
-    ],
-    "author": "Bruno Martins (brunomartins.pro)",
-    "license": "MIT",
-    "bugs": {
-        "url": "https://github.com/brunomartinspro/Ping-Pong-Build-Trigger/issues"
-    },
-    "homepage": "https://github.com/brunomartinspro/Ping-Pong-Build-Trigger#readme",
-    "devDependencies": {
-        "@types/node": "^12.7.2",
-        "@types/q": "^1.5.2"
-    }
+  "name": "ping-pong-build-trigger-task",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Azure DevOps task wrapper for Ping Pong Build Trigger",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:powershell": "Invoke-Pester ./tests/PingPongBuildTrigger.Common.Tests.ps1 -Output Detailed",
+    "validate": "npm run test"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/brunomartinspro/Ping-Pong-Build-Trigger-AzureDevOps.git"
+  },
+  "keywords": ["azure-devops", "azure-pipelines", "build", "trigger"],
+  "author": "Bruno Martins (brunomartins.pro)",
+  "license": "MIT",
+  "bugs": {
+    "url": "https://github.com/brunomartinspro/Ping-Pong-Build-Trigger-AzureDevOps/issues"
+  },
+  "homepage": "https://github.com/brunomartinspro/Ping-Pong-Build-Trigger-AzureDevOps#readme"
 }
