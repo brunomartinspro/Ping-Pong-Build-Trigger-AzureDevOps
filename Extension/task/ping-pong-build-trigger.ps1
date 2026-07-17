@@ -1,110 +1,59 @@
-Param(
+[CmdletBinding()]
+param(
     [string]$mode,
     [string]$apiKey,
     [string]$source,
     [string]$projectName,
     [string]$sourceBranch,
-    [Parameter(Mandatory = $false)]
     [string]$lastKnownFile,
-    [Parameter(Mandatory = $false)]
-    [int]$maxErrorCycles,
-    [Parameter(Mandatory = $false)]
-    [string]$infiniteCycles
+    [ValidateRange(0, [int]::MaxValue)][int]$maxErrorCycles,
+    [string]$infiniteCycles,
+    [string]$releaseVersion = 'latest'
 )
 
-$version = "v1.0.0"
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+Import-Module (Join-Path $PSScriptRoot 'PingPongBuildTrigger.Common.psm1') -Force
 
-$currentLocation = "$(get-location)"
-
-$releaseLocation = "$currentLocation\PingPongBuildTrigger"
-
-Write-Host("`r`n")
-
-if((Test-Path -Path $releaseLocation) -eq $False)
-{
-	Write-Host("Creating directory in $currentLocation")
-	New-Item -ItemType directory -Path $releaseLocation
-}
-else
-{
-	Write-Host("Using directory $releaseLocation")
-}
-
-cd $releaseLocation
-
-if((Test-Path -Path "$releaseLocation\Ping-Pong-Build-Trigger-$version.zip") -eq $False)
-{
-	Write-Host("Downloading Release $version...")
-    [Net.ServicePointManager]::SecurityProtocol = "tls12, tls11, tls"
-	Invoke-WebRequest "https://github.com/brunomartinspro/Ping-Pong-Build-Trigger/releases/download/$version/Ping-Pong-Build-Trigger-$version.zip" -OutFile "$releaseLocation\Ping-Pong-Build-Trigger-$version.zip"
-}
-else
-{
-	Write-Host("ZIP exists. Using previous downloaded Release $version...")
-}
-
-if((Test-Path -Path "$releaseLocation\PingPongBuildTrigger.exe") -eq $False)
-{
-	Write-Host("Unziping Release $version...")
-	Add-Type -AssemblyName System.IO.Compression.FileSystem
-	function Unzip
-	{
-		param([string]$zipfile, [string]$outpath)
-
-		[System.IO.Compression.ZipFile]::ExtractToDirectory($zipfile, $outpath)
-	}
-
-	Unzip "$releaseLocation\Ping-Pong-Build-Trigger-$version.zip" "$releaseLocation"
-}
-else
-{
-	Write-Host("EXE exists. Using previous downloaded Release $version...")
-}
-
-Write-Host("Running Release $version...`r`n")
-
-$params = ""
-
-if ($mode) {
-    $params = $params + " --mode $mode"
-}
-
-if ($source) {
-    $params = $params + " --source $source"
-}
-
-if ($apiKey) {
-    $params = $params + " --api-key $apiKey"
-}
-
-if ($projectName) {
-    $params = $params + " --project-name $projectName"
-}
-
-if ($sourceBranch) {
-    $params = $params + " --source-branch $sourceBranch"
-}
-
-if ($lastKnownFile) {
-    $params = $params + " --last-known-file $lastKnownFile"
-}
-
-if ($maxErrorCycles) {
-    $params = $params + " --cycles $maxErrorCycles"
-}
-
-if ($infiniteCycles) {
-
-    if("$infiniteCycles" -eq "true" -Or  "$infiniteCycles" -eq "1")
-    {
-        $params = $params + " --infinite-cycles $True"
+if (-not [string]::IsNullOrWhiteSpace($source)) {
+    $sourceUri = $null
+    if (-not [uri]::TryCreate($source, [UriKind]::Absolute, [ref]$sourceUri) -or $sourceUri.Scheme -notin @('http', 'https')) {
+        throw "AzureDevOps Project URI must be an absolute HTTP or HTTPS URI."
     }
-
 }
 
-$params.Split(" ")
+# Azure Pipelines agents can run older Windows PowerShell versions. Explicitly enable
+# currently supported TLS protocols while retaining compatibility with those agents.
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+if ([enum]::GetNames([Net.SecurityProtocolType]) -contains 'Tls13') {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls13
+}
 
-Start-Process -NoNewWindow -PassThru -Wait -FilePath "$releaseLocation\PingPongBuildTrigger.exe" -ArgumentList "$params" 
+$workRoot = if ($env:AGENT_TEMPDIRECTORY) { $env:AGENT_TEMPDIRECTORY } else { [IO.Path]::GetTempPath() }
+$release = Get-ReleaseAsset -ReleaseVersion $releaseVersion
+$safeVersion = $release.Version -replace '[^0-9A-Za-z._-]', '_'
+$releaseLocation = Join-Path $workRoot "PingPongBuildTrigger-$safeVersion"
+$zipPath = Join-Path $releaseLocation 'release.zip'
+$executablePath = Join-Path $releaseLocation 'PingPongBuildTrigger.exe'
 
+New-Item -ItemType Directory -Path $releaseLocation -Force | Out-Null
 
-cd $currentLocation
+if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
+    Write-Host "Downloading Ping Pong Build Trigger $($release.Version)..."
+    Remove-Item -LiteralPath $zipPath -Force -ErrorAction SilentlyContinue
+    Invoke-WebRequest -Uri $release.Uri -OutFile $zipPath -UseBasicParsing -ErrorAction Stop
+
+    Write-Host "Extracting Ping Pong Build Trigger $($release.Version)..."
+    Expand-Archive -LiteralPath $zipPath -DestinationPath $releaseLocation -Force
+}
+
+if (-not (Test-Path -LiteralPath $executablePath -PathType Leaf)) {
+    throw "The release archive did not contain PingPongBuildTrigger.exe."
+}
+
+$arguments = Get-ExecutableArguments -Mode $mode -ApiKey $apiKey -Source $source -ProjectName $projectName -SourceBranch $sourceBranch -LastKnownFile $lastKnownFile -MaxErrorCycles $maxErrorCycles -InfiniteCycles $infiniteCycles
+Write-Host "Running Ping Pong Build Trigger $($release.Version)..."
+& $executablePath @arguments
+if ($LASTEXITCODE -ne 0) {
+    throw "PingPongBuildTrigger.exe exited with code $LASTEXITCODE."
+}
